@@ -1,181 +1,219 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { useRouter, useParams } from "next/navigation"
-import DashboardLayout from "@/components/dashboard-layout"
-import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import {
-  getCurrentUser,
-  getAllTopics,
-  getUserSavedWords,
-  getAllDictionaryWords,
-  removeSavedWord,
-  type Topic,
-  type SavedWord,
-  type DictionaryWord,
-} from "@/lib/storage"
-import { ArrowLeft, Trash2, Volume2, BookOpen } from "lucide-react"
+import { useEffect, useState } from "react";
+import { useRouter, useParams } from "next/navigation";
+import DashboardLayout from "@/components/dashboard-layout";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { getCurrentUser } from "@/lib/storage";
+import api, { type SavedWord } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, Trash2, Search, BookOpen, Plus } from "lucide-react";
+import Link from "next/link";
 
 export default function TopicDetailPage() {
-  const [user, setUser] = useState<any>(null)
-  const [topic, setTopic] = useState<Topic | null>(null)
-  const [words, setWords] = useState<
-    Array<{
-      savedWord: SavedWord
-      dictWord: DictionaryWord
-    }>
-  >([])
-  const router = useRouter()
-  const params = useParams()
-  const topicId = Number.parseInt(params.id as string)
+  const [user, setUser] = useState<any>(null);
+  const [topicName, setTopicName] = useState<string>("");
+  const [words, setWords] = useState<SavedWord[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const params = useParams();
+  const { toast } = useToast();
+  const topicId = Number(params.id);
 
   useEffect(() => {
-    const currentUser = getCurrentUser()
+    const currentUser = getCurrentUser();
     if (!currentUser) {
-      router.push("/")
-      return
+      router.push("/");
+      return;
     }
-    setUser(currentUser)
+    setUser(currentUser);
+    loadTopicData();
+  }, [router, topicId]);
 
-    // Get topic
-    const topics = getAllTopics()
-    const foundTopic = topics.find((t) => t.id === topicId)
-    setTopic(foundTopic || null)
+  const loadTopicData = async () => {
+    try {
+      setLoading(true);
+      // Get all topics to find the name of current topic
+      const topics = await api.topics.list();
+      const currentTopic = topics.find((t) => t.id === topicId);
 
-    // Get words in this topic
-    const savedWords = getUserSavedWords(currentUser.id)
-    const dictionaryWords = getAllDictionaryWords()
-    const topicWords = savedWords
-      .filter((sw) => sw.topic_id === topicId)
-      .map((sw) => {
-        const dictWord = dictionaryWords.find((dw) => dw.id === sw.word_id)
-        return { savedWord: sw, dictWord: dictWord! }
-      })
-      .filter((item) => item.dictWord)
+      if (!currentTopic) {
+        toast({
+          title: "Lỗi",
+          description: "Không tìm thấy chủ đề",
+          variant: "destructive",
+        });
+        router.push("/dashboard/topics");
+        return;
+      }
 
-    setWords(topicWords)
-  }, [router, topicId])
+      setTopicName(currentTopic.name);
 
-  const handleRemoveWord = (savedWordId: number) => {
-    if (confirm("Bạn có chắc muốn xóa từ này khỏi chủ đề?")) {
-      removeSavedWord(savedWordId)
-      setWords(words.filter((w) => w.savedWord.id !== savedWordId))
+      // Get words in this topic
+      const wordsData = await api.topics.listWordsInTopic(topicId);
+      setWords(wordsData.words || []);
+    } catch (error) {
+      console.error("Failed to load topic data:", error);
+      toast({
+        title: "Lỗi",
+        description: "Không thể tải dữ liệu chủ đề",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
-  const handlePlayAudio = (word: string) => {
-    const utterance = new SpeechSynthesisUtterance(word)
-    utterance.lang = "en-US"
-    window.speechSynthesis.speak(utterance)
-  }
+  const handleDeleteWord = async (savedWordId: number) => {
+    if (!confirm("Bạn có chắc muốn xóa từ này khỏi chủ đề?")) return;
 
-  if (!user || !topic) return null
+    try {
+      await api.topics.deleteSavedWord(savedWordId);
+      toast({
+        title: "Thành công",
+        description: "Đã xóa từ khỏi chủ đề",
+      });
+      loadTopicData();
+    } catch (error: any) {
+      console.error("Failed to delete word:", error);
+      toast({
+        title: "Lỗi",
+        description: error.message || "Không thể xóa từ",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const filteredWords = words.filter((word) =>
+    word.word.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  if (!user) return null;
 
   return (
-    <DashboardLayout user={user}>
+    <DashboardLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={() => router.push("/dashboard/topics")} className="hover:bg-blue-100">
-            <ArrowLeft className="w-5 h-5 mr-2" />
-            Quay lại
-          </Button>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Link href="/dashboard/topics">
+              <Button variant="outline" size="icon">
+                <ArrowLeft className="w-4 h-4" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-700 to-blue-500 bg-clip-text text-transparent">
+                {topicName}
+              </h1>
+              <p className="text-sm text-gray-600 mt-1">
+                {words.length} từ đã lưu
+              </p>
+            </div>
+          </div>
         </div>
 
-        {/* Topic Info */}
-        <Card className="p-6 border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-          <div className="flex items-center gap-4">
-            {topic.icon && <div className="text-5xl">{topic.icon}</div>}
-            {!topic.icon && (
-              <div className="p-4 bg-blue-200 rounded-xl">
-                <BookOpen className="w-8 h-8 text-blue-700" />
-              </div>
-            )}
-            <div>
-              <h1 className="text-3xl font-bold text-blue-900">{topic.name}</h1>
-              <p className="text-blue-700 mt-1">{topic.description}</p>
-              <p className="text-sm text-blue-600 mt-2">{words.length} từ đã lưu</p>
+        {/* Search Bar */}
+        <Card className="p-4 bg-gradient-to-r from-blue-50 to-white border-blue-200">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm từ..."
+                className="pl-10 border-blue-300 focus:border-blue-500"
+              />
             </div>
+            <Link href="/dashboard/dictionary">
+              <Button className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800">
+                <Plus className="w-4 h-4 mr-2" />
+                Thêm từ mới
+              </Button>
+            </Link>
           </div>
         </Card>
 
         {/* Words List */}
-        <div className="space-y-4">
-          <h2 className="text-2xl font-bold text-blue-900">Danh sách từ vựng</h2>
-
-          {words.length === 0 ? (
-            <Card className="p-12 border-blue-200">
-              <div className="text-center">
-                <BookOpen className="w-16 h-16 text-blue-300 mx-auto mb-4" />
-                <p className="text-blue-700 font-medium">Chưa có từ nào trong chủ đề này</p>
-                <p className="text-blue-600 text-sm mt-2">Hãy thêm từ từ trang Từ điển</p>
-              </div>
+        <div className="grid gap-4">
+          {loading ? (
+            <Card className="p-8 text-center text-gray-500">
+              <div className="animate-pulse">Đang tải...</div>
+            </Card>
+          ) : filteredWords.length === 0 ? (
+            <Card className="p-8 text-center">
+              <BookOpen className="w-12 h-12 mx-auto text-gray-400 mb-4" />
+              <p className="text-gray-600">
+                {searchQuery
+                  ? "Không tìm thấy từ nào phù hợp"
+                  : "Chưa có từ nào trong chủ đề này"}
+              </p>
+              {!searchQuery && (
+                <Link href="/dashboard/dictionary">
+                  <Button className="mt-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Thêm từ đầu tiên
+                  </Button>
+                </Link>
+              )}
             </Card>
           ) : (
-            <div className="grid gap-4">
-              {words.map(({ savedWord, dictWord }) => (
-                <Card
-                  key={savedWord.id}
-                  className="p-6 border-blue-200 hover:border-blue-400 transition-all hover:shadow-lg"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 space-y-3">
-                      {/* Word and pronunciation */}
-                      <div className="flex items-center gap-3">
-                        <h3 className="text-2xl font-bold text-blue-900">{dictWord.word}</h3>
-                        <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold">
-                          {dictWord.cefr_level}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handlePlayAudio(dictWord.word)}
-                          className="hover:bg-blue-100"
-                        >
-                          <Volume2 className="w-4 h-4 text-blue-600" />
-                        </Button>
-                      </div>
-
-                      {/* Pronunciation and part of speech */}
-                      <div className="flex items-center gap-4 text-sm">
-                        <span className="text-blue-600 font-mono">{dictWord.pronunciation}</span>
-                        <span className="text-blue-500 italic">{dictWord.part_of_speech}</span>
-                      </div>
-
-                      {/* Meaning */}
-                      <div>
-                        <span className="font-semibold text-blue-900">Nghĩa: </span>
-                        <span className="text-blue-800">{dictWord.meaning_vi}</span>
-                      </div>
-
-                      {/* Example */}
-                      <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-                        <p className="text-blue-900 italic">"{dictWord.example}"</p>
-                      </div>
-
-                      {/* Added date */}
-                      <div className="text-xs text-blue-600">
-                        Đã lưu: {new Date(savedWord.added_at).toLocaleDateString("vi-VN")}
-                      </div>
+            filteredWords.map((savedWord) => (
+              <Card
+                key={savedWord.id}
+                className="p-5 border-l-4 border-l-blue-500 hover:shadow-lg transition-all group"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3 mb-2">
+                      <h3 className="text-xl font-bold text-blue-900">
+                        {savedWord.word}
+                      </h3>
+                      <Badge
+                        variant="outline"
+                        className="text-xs text-gray-600"
+                      >
+                        Đã lưu:{" "}
+                        {new Date(savedWord.saved_at).toLocaleDateString(
+                          "vi-VN"
+                        )}
+                      </Badge>
                     </div>
-
-                    {/* Remove button */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveWord(savedWord.id)}
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                    <p className="text-sm text-gray-500">
+                      Nhấn vào từ điển để xem chi tiết nghĩa và ví dụ
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/dashboard/dictionary?search=${savedWord.word}`}
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-blue-300 text-blue-700 hover:bg-blue-50"
+                      >
+                        <BookOpen className="w-4 h-4 mr-2" />
+                        Xem từ điển
+                      </Button>
+                    </Link>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDeleteWord(savedWord.id)}
+                      className="border-red-300 text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
-                </Card>
-              ))}
-            </div>
+                </div>
+              </Card>
+            ))
           )}
         </div>
       </div>
     </DashboardLayout>
-  )
+  );
 }

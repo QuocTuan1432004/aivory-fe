@@ -1,67 +1,84 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { useRouter } from 'next/navigation'
-import DashboardLayout from "@/components/dashboard-layout"
-import { getCurrentUser, getUserStatistics, getUserPronunciation } from "@/lib/storage"
-import { Card } from "@/components/ui/card"
-import { BookMarked, MessageSquare, Mic, FileCheck, TrendingUp, FileText } from 'lucide-react'
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import DashboardLayout from "@/components/dashboard-layout";
+import {
+  getCurrentUser,
+  getUserStatistics,
+  getUserPronunciation,
+} from "@/lib/storage";
+import { Card } from "@/components/ui/card";
+import {
+  BookMarked,
+  MessageSquare,
+  Mic,
+  FileCheck,
+  TrendingUp,
+  FileText,
+} from "lucide-react";
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<any>(null)
-  const [stats, setStats] = useState<any>(null)
-  const [chartData, setChartData] = useState<any[]>([])
-  const router = useRouter()
+  const [user, setUser] = useState<any>(null);
+  const [stats, setStats] = useState<any>(null);
+  const [chartData, setChartData] = useState<any[]>([]);
+  const router = useRouter();
 
   useEffect(() => {
-    const currentUser = getCurrentUser()
+    const currentUser = getCurrentUser();
     if (!currentUser) {
-      router.push("/")
-      return
+      router.push("/");
+      return;
     }
-    if (currentUser.role === "admin") {
-      router.push("/admin")
-      return
+    if (currentUser?.role === "admin") {
+      router.push("/admin");
+      return;
     }
-    setUser(currentUser)
+    setUser(currentUser);
 
-    const userStats = getUserStatistics(currentUser.id)
-    setStats(userStats)
+    const userStats = getUserStatistics(currentUser.id);
+    setStats(userStats);
 
-    const pronunciationHistory = getUserPronunciation(currentUser.id)
+    const pronunciationHistory = getUserPronunciation(currentUser.id);
     const last7Days = Array.from({ length: 7 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (6 - i))
-      return date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })
-    })
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - i));
+      return date.toLocaleDateString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+      });
+    });
 
     const chartDataByDay = last7Days.map((day) => {
       const dayPractices = pronunciationHistory.filter((p) => {
-        const practiceDate = new Date(p.created_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })
-        return practiceDate === day
-      })
+        const practiceDate = new Date(p.created_at).toLocaleDateString(
+          "vi-VN",
+          { day: "2-digit", month: "2-digit" }
+        );
+        return practiceDate === day;
+      });
 
       const avgScore =
         dayPractices.length > 0
           ? dayPractices.reduce((sum, p) => {
-              const scoreMatch = p.feedback.match(/(\d+(\.\d+)?)\s*\/\s*10/)
-              return sum + (scoreMatch ? Number.parseFloat(scoreMatch[1]) : 0)
+              const scoreMatch = p.feedback.match(/(\d+(\.\d+)?)\s*\/\s*10/);
+              return sum + (scoreMatch ? Number.parseFloat(scoreMatch[1]) : 0);
             }, 0) / dayPractices.length
-          : 0
+          : 0;
 
       return {
         date: day,
         score: Math.round(avgScore * 10) / 10,
         practices: dayPractices.length,
-      }
-    })
+      };
+    });
 
-    setChartData(chartDataByDay)
-  }, [router])
+    setChartData(chartDataByDay);
+  }, [router]);
 
-  if (!user || !stats) return null
+  if (!user || !stats) return null;
 
-  const maxScore = Math.max(...chartData.map((d) => d.score), 10)
+  const maxScore = Math.max(...chartData.map((d) => d.score), 10);
 
   return (
     <DashboardLayout user={user}>
@@ -80,7 +97,9 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Từ đã lưu</p>
-                <p className="text-2xl font-bold text-blue-700">{stats.totalSavedWords}</p>
+                <p className="text-2xl font-bold text-blue-700">
+                  {stats.totalSavedWords}
+                </p>
               </div>
             </div>
           </Card>
@@ -92,7 +111,9 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Luyện phát âm</p>
-                <p className="text-2xl font-bold text-purple-700">{stats.totalPronunciationPractice}</p>
+                <p className="text-2xl font-bold text-purple-700">
+                  {stats.totalPronunciationPractice}
+                </p>
               </div>
             </div>
           </Card>
@@ -103,8 +124,12 @@ export default function DashboardPage() {
                 <FileCheck className="w-6 h-6 text-white" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Kiểm tra ngữ pháp</p>
-                <p className="text-2xl font-bold text-green-700">{stats.totalGrammarChecks}</p>
+                <p className="text-sm text-muted-foreground">
+                  Kiểm tra ngữ pháp
+                </p>
+                <p className="text-2xl font-bold text-green-700">
+                  {stats.totalGrammarChecks}
+                </p>
               </div>
             </div>
           </Card>
@@ -115,8 +140,12 @@ export default function DashboardPage() {
                 <MessageSquare className="w-6 h-6 text-white" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Số cuộc trò chuyện</p>
-                <p className="text-2xl font-bold text-orange-700">{stats.totalChats}</p>
+                <p className="text-sm text-muted-foreground">
+                  Số cuộc trò chuyện
+                </p>
+                <p className="text-2xl font-bold text-orange-700">
+                  {stats.totalChats}
+                </p>
               </div>
             </div>
           </Card>
@@ -138,12 +167,18 @@ export default function DashboardPage() {
                         style={{ height: `${(data.score / maxScore) * 100}%` }}
                       >
                         {data.score > 0 && (
-                          <div className="text-white text-xs font-bold text-center pt-2">{data.score}</div>
+                          <div className="text-white text-xs font-bold text-center pt-2">
+                            {data.score}
+                          </div>
                         )}
                       </div>
                     </div>
-                    <div className="text-xs text-blue-700 font-medium text-center">{data.date}</div>
-                    <div className="text-xs text-blue-600">{data.practices} lần</div>
+                    <div className="text-xs text-blue-700 font-medium text-center">
+                      {data.date}
+                    </div>
+                    <div className="text-xs text-blue-600">
+                      {data.practices} lần
+                    </div>
                   </div>
                 ))}
               </div>
@@ -152,7 +187,8 @@ export default function DashboardPage() {
                   <span className="text-blue-700">Điểm phát âm trung bình</span>
                   <span className="text-2xl font-bold text-blue-900">
                     {(
-                      chartData.reduce((sum, d) => sum + d.score, 0) / chartData.filter((d) => d.score > 0).length || 0
+                      chartData.reduce((sum, d) => sum + d.score, 0) /
+                        chartData.filter((d) => d.score > 0).length || 0
                     ).toFixed(1)}
                     /10
                   </span>
@@ -212,7 +248,9 @@ export default function DashboardPage() {
             >
               <BookMarked className="w-8 h-8 mb-2" />
               <p className="font-semibold">Tiếp tục học chủ đề gần nhất</p>
-              <p className="text-xs text-blue-100 mt-1">Học tiếp từ vựng theo chủ đề</p>
+              <p className="text-xs text-blue-100 mt-1">
+                Học tiếp từ vựng theo chủ đề
+              </p>
             </button>
             <button
               onClick={() => router.push("/dashboard/pronunciation")}
@@ -220,7 +258,9 @@ export default function DashboardPage() {
             >
               <Mic className="w-8 h-8 mb-2" />
               <p className="font-semibold">Luyện phát âm</p>
-              <p className="text-xs text-green-100 mt-1">Cải thiện kỹ năng phát âm</p>
+              <p className="text-xs text-green-100 mt-1">
+                Cải thiện kỹ năng phát âm
+              </p>
             </button>
             <button
               onClick={() => router.push("/dashboard/dictionary")}
@@ -228,11 +268,13 @@ export default function DashboardPage() {
             >
               <BookMarked className="w-8 h-8 mb-2" />
               <p className="font-semibold">Tra từ mới</p>
-              <p className="text-xs text-purple-100 mt-1">Khám phá từ vựng mới</p>
+              <p className="text-xs text-purple-100 mt-1">
+                Khám phá từ vựng mới
+              </p>
             </button>
           </div>
         </Card>
       </div>
     </DashboardLayout>
-  )
+  );
 }

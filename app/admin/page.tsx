@@ -1,53 +1,65 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { useRouter } from 'next/navigation'
-import AdminLayout from "@/components/admin-layout"
-import { getCurrentUser, getAllUsers, getAllDictionaryWords, getAllTopics, getChatHistory } from "@/lib/storage"
-import { Card } from "@/components/ui/card"
-import { Users, BookOpen, Folder, Award, MessageSquare } from 'lucide-react'
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import AdminLayout from "@/components/admin-layout";
+import {
+  getCurrentUser,
+  getAllUsers,
+  getAllDictionaryWords,
+  getAllTopics,
+  getChatHistory,
+} from "@/lib/storage";
+import { Card } from "@/components/ui/card";
+import { Users, BookOpen, Folder, Award, MessageSquare } from "lucide-react";
 
 export default function AdminPage() {
-  const [user, setUser] = useState<any>(null)
-  const router = useRouter()
+  const [user, setUser] = useState<any>(null);
+  const router = useRouter();
 
   useEffect(() => {
-    const userData = getCurrentUser()
+    const userData = getCurrentUser();
     if (!userData) {
-      router.push("/")
-      return
+      router.push("/");
+      return;
     }
-    if (userData.role !== "admin") {
-      router.push("/dashboard")
-      return
+    if (userData?.role !== "admin") {
+      router.push("/dashboard");
+      return;
     }
-    setUser(userData)
-  }, [router])
+    setUser(userData);
+  }, [router]);
 
-  if (!user) return null
+  if (!user) return null;
 
   return (
     <AdminLayout user={user}>
       <AdminOverview />
     </AdminLayout>
-  )
+  );
 }
 
 function AdminOverview() {
-  const users = getAllUsers()
-  const dictionary = getAllDictionaryWords()
-  const topics = getAllTopics()
-  const chatHistory = getChatHistory()
-  const totalChatMessages = chatHistory.length
+  const users = getAllUsers();
+  const dictionary = getAllDictionaryWords();
+  const topics = getAllTopics();
+  const chatHistory = getChatHistory();
+  const totalChatMessages = chatHistory.length;
 
   const averageScore =
-    users.length > 0 ? Math.round(users.reduce((sum, u) => sum + (u.score || 0), 0) / users.length) : 0
+    users.length > 0
+      ? Math.round(
+          users.reduce((sum, u) => sum + (u.score || 0), 0) / users.length
+        )
+      : 0;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Dashboard tổng hợp</h1>
-        <p className="text-muted-foreground mt-2">Thống kê tổng thể về hệ thống học ngoại ngữ</p>
+        <p className="text-muted-foreground mt-2">
+          Thống kê tổng thể về hệ thống học ngoại ngữ
+        </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
@@ -70,7 +82,9 @@ function AdminOverview() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Số từ</p>
-              <p className="text-2xl font-bold text-purple-700">{dictionary.length}</p>
+              <p className="text-2xl font-bold text-purple-700">
+                {dictionary.length}
+              </p>
             </div>
           </div>
         </Card>
@@ -82,7 +96,9 @@ function AdminOverview() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Số chủ đề</p>
-              <p className="text-2xl font-bold text-green-700">{topics.length}</p>
+              <p className="text-2xl font-bold text-green-700">
+                {topics.length}
+              </p>
             </div>
           </div>
         </Card>
@@ -94,7 +110,9 @@ function AdminOverview() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Số câu chat</p>
-              <p className="text-2xl font-bold text-cyan-700">{totalChatMessages}</p>
+              <p className="text-2xl font-bold text-cyan-700">
+                {totalChatMessages}
+              </p>
             </div>
           </div>
         </Card>
@@ -106,11 +124,13 @@ function AdminOverview() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Điểm trung bình</p>
-              <p className="text-2xl font-bold text-orange-700">{averageScore}</p>
+              <p className="text-2xl font-bold text-orange-700">
+                {averageScore}
+              </p>
             </div>
           </div>
         </Card>
       </div>
     </div>
-  )
+  );
 }

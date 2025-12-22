@@ -1,8 +1,8 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { useEffect, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Volume2,
   BookmarkPlus,
@@ -14,16 +14,24 @@ import {
   Tag,
   Lightbulb,
   Sparkles,
-} from "lucide-react"
-import { getUserSavedWords, addSavedWord, removeSavedWord, getAllTopics, getAllDictionaryWords } from "@/lib/storage"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
+  BookOpen,
+} from "lucide-react";
+import api from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 
 interface WordDetailProps {
-  word: any
-  userId: string
+  word: any;
+  userId: string;
 }
 
 const SUGGESTED_TOPICS = [
@@ -35,218 +43,256 @@ const SUGGESTED_TOPICS = [
   { name: "Thể thao", icon: "⚽" },
   { name: "Công nghệ", icon: "💻" },
   { name: "Sức khỏe", icon: "🏥" },
-]
+];
 
 export default function WordDetail({ word, userId }: WordDetailProps) {
-  const [explanation, setExplanation] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
-  const [isSaved, setIsSaved] = useState(false)
-  const [audioPlaying, setAudioPlaying] = useState(false)
-  const [showTopicDialog, setShowTopicDialog] = useState(false)
-  const [selectedTopic, setSelectedTopic] = useState("")
-  const [newTopic, setNewTopic] = useState("")
-  const [userTopics, setUserTopics] = useState<string[]>([])
-  const [topicWordCounts, setTopicWordCounts] = useState<Record<string, number>>({})
-  const [saveSuccess, setSaveSuccess] = useState(false)
-  const [aiExplanation, setAiExplanation] = useState<string>("")
-  const [expandedExamples, setExpandedExamples] = useState<string[]>([])
+  const [explanation, setExplanation] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [showTopicDialog, setShowTopicDialog] = useState(false);
+  const [selectedTopic, setSelectedTopic] = useState("");
+  const [selectedTopicId, setSelectedTopicId] = useState<number | undefined>();
+  const [newTopic, setNewTopic] = useState("");
+  const [userTopics, setUserTopics] = useState<
+    Array<{ id: number; name: string; wordCount: number }>
+  >([]);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [aiExplanation, setAiExplanation] = useState<string>("");
+  const [expandedExamples, setExpandedExamples] = useState<string[]>([]);
   const [relatedWords, setRelatedWords] = useState<{
-    antonyms: string[]
-    collocations: string[]
-  }>({ antonyms: [], collocations: [] })
-  const [loadingAiFeatures, setLoadingAiFeatures] = useState(false)
+    antonyms: string[];
+    collocations: string[];
+  }>({ antonyms: [], collocations: [] });
+  const [loadingAiFeatures, setLoadingAiFeatures] = useState(false);
+  const [savingWord, setSavingWord] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!word) {
-      setExplanation(null)
-      return
+      setExplanation(null);
+      return;
     }
 
     setExplanation({
       word: word.word,
-      pronunciation: word.pronunciation || `/ˈ${word.word.slice(0, 3)}/`,
-      meaning: word.meaning_vi || word.meaning,
-      examples: word.example
-        ? [word.example, `This is another example with ${word.word}.`, `You can use ${word.word} in many contexts.`]
-        : [
-            `The ${word.word} sunset was breathtaking.`,
-            `This is a ${word.word} opportunity.`,
-            `She has a ${word.word} smile.`,
-          ],
-      synonyms: ["lovely", "attractive", "wonderful"],
-      partOfSpeech: word.part_of_speech || "adjective",
-      cefrLevel: word.cefr_level || "A2",
-    })
+      pronunciation: word.ipa || word.pronunciation || "",
+      vi_word: word.vi_word || "",
+      meaning: word.meaning || "",
+      examples: word.examples || (word.example ? [word.example] : []),
+      synonyms: word.synonyms || [],
+      partOfSpeech: word.pos || word.part_of_speech || "",
+      cefrLevel: word.cefr_level || "",
+    });
 
-    setAiExplanation(
-      `Từ "${word.word}" là một từ phổ biến trong tiếng Anh, thường được sử dụng để mô tả sự hấp dẫn về mặt thẩm mỹ. Trong giao tiếp hàng ngày, từ này có thể áp dụng cho con người, phong cảnh, hoặc các vật thể. Sắc thái của từ này mang tính tích cực và thường tạo cảm giác dễ chịu cho người nghe. Lưu ý: Tránh lạm dụng từ này trong văn viết học thuật, nên dùng các từ chính xác hơn như "aesthetically pleasing" hoặc "attractive" tùy ngữ cảnh.`,
-    )
+    setAiExplanation("");
 
-    setExpandedExamples([
-      `The ${word.word} garden was filled with colorful flowers.`,
-      `She wore a ${word.word} dress to the party.`,
-      `What a ${word.word} painting! The artist is very talented.`,
-    ])
+    setExpandedExamples(word.extended_examples || []);
 
     setRelatedWords({
-      antonyms: ["ugly", "unattractive", "plain"],
-      collocations: [
-        `${word.word} view`,
-        `${word.word} sunset`,
-        `${word.word} landscape`,
-        `${word.word} architecture`,
-        `absolutely ${word.word}`,
-      ],
-    })
+      antonyms: word.antonyms || [],
+      collocations: word.collocations || [],
+    });
 
-    checkIfSaved()
-    loadUserTopics()
-  }, [word, userId])
+    checkIfSaved();
+    loadUserTopics();
+  }, [word, userId]);
 
-  const loadUserTopics = () => {
-    if (!userId) return
-    const numUserId = Number.parseInt(userId)
-    const savedWords = getUserSavedWords(numUserId)
-    const allTopics = getAllTopics()
-    const userTopicIds = Array.from(new Set(savedWords.filter((w) => w.topic_id).map((w) => w.topic_id!)))
-    const userTopicNames = userTopicIds
-      .map((id) => allTopics.find((t) => t.id === id)?.name)
-      .filter((name): name is string => name !== undefined)
+  const loadUserTopics = async () => {
+    if (!userId) return;
+    try {
+      const [topics, savedWords] = await Promise.all([
+        api.topics.list(),
+        api.topics.listAllSavedWords(),
+      ]);
 
-    setUserTopics(userTopicNames)
+      const topicsWithCounts = topics.map((topic) => ({
+        id: topic.id,
+        name: topic.name,
+        wordCount: savedWords.filter((w) => w.topic_id === topic.id).length,
+      }));
 
-    const counts: Record<string, number> = {}
-    userTopicIds.forEach((topicId) => {
-      const topic = allTopics.find((t) => t.id === topicId)
-      if (topic) {
-        counts[topic.name] = savedWords.filter((w) => w.topic_id === topicId).length
+      setUserTopics(topicsWithCounts);
+    } catch (error) {
+      console.error("Failed to load topics:", error);
+    }
+  };
+
+  const checkIfSaved = async () => {
+    if (!userId || !word) return;
+
+    try {
+      const savedWords = await api.topics.listAllSavedWords();
+      const exists = savedWords.some(
+        (sw) => sw.word.toLowerCase() === word.word.toLowerCase()
+      );
+      setIsSaved(exists);
+    } catch (error) {
+      console.error("Failed to check if word is saved:", error);
+    }
+  };
+
+  const handlePronunciation = async () => {
+    if (!explanation?.word) return;
+
+    setAudioPlaying(true);
+
+    try {
+      // Try Google Dictionary API first (real pronunciation)
+      const word = explanation.word.toLowerCase().trim();
+      const audioUrl = `https://ssl.gstatic.com/dictionary/static/sounds/oxford/${word}--_us_1.mp3`;
+
+      const audio = new Audio(audioUrl);
+
+      // Test if audio file exists
+      await new Promise((resolve, reject) => {
+        audio.addEventListener("canplaythrough", resolve, { once: true });
+        audio.addEventListener("error", reject, { once: true });
+        audio.load();
+      });
+
+      // If successful, play the audio
+      audio.onended = () => setAudioPlaying(false);
+      await audio.play();
+    } catch (error) {
+      // Fallback to Web Speech API if Google audio not available
+      console.log("Google audio not available, using Web Speech API fallback");
+
+      const utterance = new SpeechSynthesisUtterance(explanation.word);
+      utterance.lang = "en-US";
+      utterance.rate = 0.8;
+      utterance.onend = () => setAudioPlaying(false);
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const handleToggleSave = async () => {
+    if (!userId || !explanation) return;
+
+    if (isSaved) {
+      // Remove word - find and delete
+      try {
+        const savedWords = await api.topics.listAllSavedWords();
+        const existing = savedWords.find(
+          (sw) => sw.word.toLowerCase() === explanation.word.toLowerCase()
+        );
+
+        if (existing) {
+          await api.topics.deleteSavedWord(existing.id);
+          setIsSaved(false);
+          toast({
+            title: "Đã xóa",
+            description: "Đã xóa từ khỏi danh sách đã lưu",
+          });
+          loadUserTopics();
+        }
+      } catch (error: any) {
+        toast({
+          title: "Lỗi",
+          description: error.message || "Không thể xóa từ",
+          variant: "destructive",
+        });
       }
-    })
-    setTopicWordCounts(counts)
-  }
-
-  const checkIfSaved = () => {
-    if (!userId || !word) return
-
-    const numUserId = Number.parseInt(userId)
-    const savedWords = getUserSavedWords(numUserId)
-    const allWords = getAllDictionaryWords()
-    const dictionaryWord = allWords.find((w) => w.word.toLowerCase() === word.word.toLowerCase())
-    if (dictionaryWord) {
-      const exists = savedWords.some((sw) => sw.word_id === dictionaryWord.id)
-      setIsSaved(exists)
-    }
-  }
-
-  const handlePronunciation = () => {
-    if (!explanation?.word) return
-
-    setAudioPlaying(true)
-    const utterance = new SpeechSynthesisUtterance(explanation.word)
-    utterance.lang = "en-US"
-    utterance.rate = 0.8
-    utterance.onend = () => setAudioPlaying(false)
-    window.speechSynthesis.speak(utterance)
-  }
-
-  const handleToggleSave = () => {
-    if (!userId || !explanation) return
-
-    const numUserId = Number.parseInt(userId)
-    const savedWords = getUserSavedWords(numUserId)
-    const allWords = getAllDictionaryWords()
-    const dictionaryWord = allWords.find((w) => w.word.toLowerCase() === explanation.word.toLowerCase())
-
-    if (!dictionaryWord) {
-      alert("Không tìm thấy từ trong từ điển")
-      return
-    }
-
-    const existing = savedWords.find((sw) => sw.word_id === dictionaryWord.id)
-
-    if (existing) {
-      removeSavedWord(existing.id)
-      setIsSaved(false)
-      loadUserTopics()
     } else {
-      setShowTopicDialog(true)
+      setShowTopicDialog(true);
     }
-  }
+  };
 
-  const handleSaveWithTopic = () => {
-    if (!userId || !explanation) return
+  const handleSaveWithTopic = async () => {
+    if (!userId || !explanation || savingWord) return;
 
-    const numUserId = Number.parseInt(userId)
-    const allWords = getAllDictionaryWords()
-    const allTopics = getAllTopics()
+    setSavingWord(true);
 
-    const dictionaryWord = allWords.find((w) => w.word.toLowerCase() === explanation.word.toLowerCase())
+    try {
+      let topicId: number | undefined;
 
-    if (!dictionaryWord) {
-      alert("Vui lòng thêm từ vào từ điển trước khi lưu")
-      return
-    }
-
-    const topicName = newTopic.trim() || selectedTopic
-    let topicId: number | undefined
-
-    if (topicName) {
-      const topic = allTopics.find((t) => t.name === topicName)
-      if (!topic) {
-        alert("Chủ đề không tồn tại")
-        return
+      // Create new topic if needed
+      if (newTopic.trim()) {
+        const createdTopic = await api.topics.create(newTopic.trim());
+        topicId = createdTopic.id;
+      } else if (selectedTopicId) {
+        topicId = selectedTopicId;
       }
-      topicId = topic.id
+
+      // Save word with topic
+      await api.topics.saveWord(explanation.word.toLowerCase(), topicId);
+
+      setIsSaved(true);
+      setSaveSuccess(true);
+
+      toast({
+        title: "Thành công",
+        description: `Đã lưu từ "${explanation.word}" ${
+          topicId ? "vào chủ đề" : ""
+        }`,
+      });
+
+      setTimeout(() => {
+        setShowTopicDialog(false);
+        setNewTopic("");
+        setSelectedTopic("");
+        setSelectedTopicId(undefined);
+        setSaveSuccess(false);
+        loadUserTopics();
+        checkIfSaved();
+      }, 1000);
+    } catch (error: any) {
+      console.error("Failed to save word:", error);
+
+      // Handle specific error cases
+      let errorMessage = "Không thể lưu từ";
+
+      if (error.message?.includes("not found in dictionary")) {
+        errorMessage =
+          "Từ này chưa có trong từ điển. Vui lòng tìm kiếm từ khác.";
+      } else if (error.message?.includes("already exists")) {
+        errorMessage = "Từ này đã được lưu rồi";
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+
+      toast({
+        title: "Lỗi",
+        description: errorMessage,
+        variant: "destructive",
+      });
+    } finally {
+      setSavingWord(false);
     }
-
-    addSavedWord({
-      user_id: numUserId,
-      word_id: dictionaryWord.id,
-      topic_id: topicId,
-    })
-
-    setIsSaved(true)
-    setSaveSuccess(true)
-
-    setTimeout(() => {
-      setShowTopicDialog(false)
-      setNewTopic("")
-      setSelectedTopic("")
-      setSaveSuccess(false)
-      loadUserTopics()
-    }, 1000)
-  }
+  };
 
   const handleShare = async () => {
-    if (!explanation) return
+    if (!explanation) return;
 
-    const shareText = `${explanation.word} - ${explanation.meaning}\n\nExample: ${explanation.examples?.[0] || ""}`
+    const shareText = `${explanation.word} - ${
+      explanation.meaning
+    }\n\nExample: ${explanation.examples?.[0] || ""}`;
 
     if (navigator.share) {
       try {
         await navigator.share({
           title: `Word: ${explanation.word}`,
           text: shareText,
-        })
+        });
       } catch (error: any) {
         if (error.name !== "AbortError") {
           try {
-            await navigator.clipboard.writeText(shareText)
-            alert("Đã sao chép vào clipboard!")
+            await navigator.clipboard.writeText(shareText);
+            alert("Đã sao chép vào clipboard!");
           } catch {
-            alert("Không thể chia sẻ. Vui lòng thử lại.")
+            alert("Không thể chia sẻ. Vui lòng thử lại.");
           }
         }
       }
     } else {
       try {
-        await navigator.clipboard.writeText(shareText)
-        alert("Đã sao chép vào clipboard!")
+        await navigator.clipboard.writeText(shareText);
+        alert("Đã sao chép vào clipboard!");
       } catch {
-        alert("Không thể sao chép. Vui lòng thử lại.")
+        alert("Không thể sao chép. Vui lòng thử lại.");
       }
     }
-  }
+  };
 
   if (loading) {
     return (
@@ -256,10 +302,10 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
           <p className="text-blue-700 font-medium">Đang tải giải thích...</p>
         </div>
       </Card>
-    )
+    );
   }
 
-  if (!explanation) return null
+  if (!explanation) return null;
 
   return (
     <>
@@ -267,10 +313,16 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
         <Card className="p-6 border-blue-200">
           <div className="flex items-start justify-between mb-4">
             <div>
-              <h2 className="text-4xl font-bold text-blue-900">{explanation.word}</h2>
-              <p className="text-blue-600 text-lg mt-2">{explanation.pronunciation}</p>
+              <h2 className="text-4xl font-bold text-blue-900">
+                {explanation.word}
+              </h2>
+              <p className="text-blue-600 text-lg mt-2">
+                {explanation.pronunciation}
+              </p>
               <div className="flex items-center gap-3 mt-2">
-                <p className="text-blue-700 text-sm italic">{explanation.partOfSpeech}</p>
+                <p className="text-blue-700 text-sm italic">
+                  {explanation.partOfSpeech}
+                </p>
                 {explanation.cefrLevel && (
                   <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded-md text-xs font-bold border border-blue-300">
                     {explanation.cefrLevel}
@@ -286,12 +338,18 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
                 onClick={handlePronunciation}
                 disabled={audioPlaying}
               >
-                <Volume2 className={`w-5 h-5 text-blue-600 ${audioPlaying ? "animate-pulse" : ""}`} />
+                <Volume2
+                  className={`w-5 h-5 text-blue-600 ${
+                    audioPlaying ? "animate-pulse" : ""
+                  }`}
+                />
               </Button>
               <Button
                 variant="outline"
                 size="icon"
-                className={`border-blue-200 ${isSaved ? "bg-yellow-100" : "bg-transparent"}`}
+                className={`border-blue-200 ${
+                  isSaved ? "bg-yellow-100" : "bg-transparent"
+                }`}
                 onClick={handleToggleSave}
               >
                 {isSaved ? (
@@ -300,35 +358,33 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
                   <BookmarkPlus className="w-5 h-5 text-blue-600" />
                 )}
               </Button>
-              <Button variant="outline" size="icon" className="border-blue-200 bg-transparent" onClick={handleShare}>
+              <Button
+                variant="outline"
+                size="icon"
+                className="border-blue-200 bg-transparent"
+                onClick={handleShare}
+              >
                 <Share2 className="w-5 h-5 text-blue-600" />
               </Button>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div>
-              <h3 className="font-semibold text-blue-900 mb-2">Nghĩa</h3>
-              <p className="text-blue-700 text-lg">{explanation.meaning}</p>
-            </div>
-
-            {aiExplanation && (
-              <div className="bg-gradient-to-r from-purple-50 to-blue-50 p-4 rounded-lg border-2 border-purple-200">
-                <div className="flex items-center gap-2 mb-3">
-                  <Lightbulb className="w-5 h-5 text-purple-600" />
-                  <h3 className="font-semibold text-purple-900">Giải thích chi tiết từ AI</h3>
-                  <Sparkles className="w-4 h-4 text-purple-500" />
-                </div>
-                <p className="text-purple-800 leading-relaxed">{aiExplanation}</p>
+            {explanation.vi_word && (
+              <div>
+                <h3 className="font-semibold text-blue-900 mb-2">Nghĩa</h3>
+                <p className="text-blue-700 text-lg font-medium">
+                  {explanation.vi_word}
+                </p>
               </div>
             )}
 
-            {loadingAiFeatures && !aiExplanation && (
-              <div className="bg-gradient-to-r from-purple-50 to-blue-50 p-4 rounded-lg border-2 border-purple-200">
-                <div className="flex items-center gap-2">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-purple-600"></div>
-                  <p className="text-purple-700 text-sm">Đang tạo giải thích chi tiết từ AI...</p>
-                </div>
+            {explanation.meaning && (
+              <div>
+                <h3 className="font-semibold text-blue-900 mb-2">Giải thích</h3>
+                <p className="text-blue-700 leading-relaxed">
+                  {explanation.meaning}
+                </p>
               </div>
             )}
 
@@ -337,7 +393,10 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
                 <h3 className="font-semibold text-blue-900 mb-2">Ví dụ</h3>
                 <div className="space-y-2">
                   {explanation.examples.map((example: string, idx: number) => (
-                    <div key={idx} className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                    <div
+                      key={idx}
+                      className="p-3 bg-blue-50 rounded-lg border border-blue-200"
+                    >
                       <p className="text-blue-700">{example}</p>
                     </div>
                   ))}
@@ -347,15 +406,14 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
 
             {expandedExamples.length > 0 && (
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <h3 className="font-semibold text-blue-900">Ví dụ mở rộng</h3>
-                  <Sparkles className="w-4 h-4 text-blue-500" />
-                </div>
+                <h3 className="font-semibold text-blue-900 mb-2">
+                  Ví dụ mở rộng
+                </h3>
                 <div className="space-y-2">
                   {expandedExamples.map((example: string, idx: number) => (
                     <div
                       key={idx}
-                      className="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-300"
+                      className="p-3 bg-blue-50 rounded-lg border border-blue-200"
                     >
                       <p className="text-blue-700">{example}</p>
                     </div>
@@ -366,10 +424,15 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
 
             {explanation.synonyms && explanation.synonyms.length > 0 && (
               <div>
-                <h3 className="font-semibold text-blue-900 mb-2">Từ đồng nghĩa</h3>
+                <h3 className="font-semibold text-blue-900 mb-2">
+                  Từ đồng nghĩa
+                </h3>
                 <div className="flex flex-wrap gap-2">
                   {explanation.synonyms.map((synonym: string, idx: number) => (
-                    <span key={idx} className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
+                    <span
+                      key={idx}
+                      className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium"
+                    >
                       {synonym}
                     </span>
                   ))}
@@ -377,44 +440,41 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
               </div>
             )}
 
-            {(relatedWords.antonyms.length > 0 || relatedWords.collocations.length > 0) && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-semibold text-blue-900">Từ liên quan</h3>
-                  <Sparkles className="w-4 h-4 text-blue-500" />
+            {relatedWords.antonyms.length > 0 && (
+              <div>
+                <h3 className="font-semibold text-blue-900 mb-2">
+                  Từ trái nghĩa
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {relatedWords.antonyms.map((antonym: string, idx: number) => (
+                    <span
+                      key={idx}
+                      className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium border border-red-200"
+                    >
+                      {antonym}
+                    </span>
+                  ))}
                 </div>
+              </div>
+            )}
 
-                {relatedWords.antonyms.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-blue-800 mb-2">Từ trái nghĩa</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {relatedWords.antonyms.map((antonym: string, idx: number) => (
-                        <span
-                          key={idx}
-                          className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium border border-red-200"
-                        >
-                          {antonym}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {relatedWords.collocations.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-blue-800 mb-2">Collocations (Kết hợp từ phổ biến)</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {relatedWords.collocations.map((collocation: string, idx: number) => (
-                        <span
-                          key={idx}
-                          className="px-3 py-1.5 bg-gradient-to-r from-green-100 to-emerald-100 text-green-800 rounded-lg text-sm font-medium border border-green-300"
-                        >
-                          {collocation}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            {relatedWords.collocations.length > 0 && (
+              <div>
+                <h3 className="font-semibold text-blue-900 mb-2">
+                  Collocations
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {relatedWords.collocations.map(
+                    (collocation: string, idx: number) => (
+                      <span
+                        key={idx}
+                        className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium border border-green-200"
+                      >
+                        {collocation}
+                      </span>
+                    )
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -422,81 +482,85 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
       </div>
 
       <Dialog open={showTopicDialog} onOpenChange={setShowTopicDialog}>
-        <DialogContent className="sm:max-w-[500px] border-2 border-blue-200 bg-gradient-to-b from-white to-blue-50/30">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl text-blue-900">
-              <FolderOpen className="w-5 h-5 text-blue-600" />
+        <DialogContent className="sm:max-w-[550px] border-none bg-white shadow-2xl p-0 gap-0">
+          <DialogHeader className="px-6 pt-6 pb-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-t-lg">
+            <DialogTitle className="flex items-center gap-3 text-2xl font-bold">
+              <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
+                <FolderOpen className="w-6 h-6" />
+              </div>
               Lưu từ vào chủ đề
             </DialogTitle>
-            <DialogDescription className="text-blue-700/80">
-              Chọn hoặc tạo chủ đề để tổ chức từ vựng. Bạn có thể dùng các từ đã lưu để luyện nói và làm quiz.
+            <DialogDescription className="text-blue-50 mt-2">
+              Chọn hoặc tạo chủ đề để tổ chức từ vựng của bạn
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-6 py-4">
+          <div className="px-6 py-6 space-y-6">
             {userTopics.length > 0 && (
               <div className="space-y-3">
-                <Label className="text-sm font-semibold text-blue-900 flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-blue-600" />
-                  Chủ đề của bạn
-                </Label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 bg-blue-100 rounded-md">
+                    <Tag className="w-4 h-4 text-blue-600" />
+                  </div>
+                  <Label className="text-base font-semibold text-gray-900">
+                    Chủ đề của bạn
+                  </Label>
+                  <span className="text-xs text-gray-500 ml-auto">
+                    {userTopics.length} chủ đề
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 max-h-[280px] overflow-y-auto pr-2">
                   {userTopics.map((topic) => (
                     <button
-                      key={topic}
+                      key={topic.id}
                       onClick={() => {
-                        setSelectedTopic(topic)
-                        setNewTopic("")
+                        setSelectedTopic(topic.name);
+                        setSelectedTopicId(topic.id);
+                        setNewTopic("");
                       }}
                       className={`
-                        relative p-3 rounded-lg border-2 transition-all text-left
-                        ${
-                          selectedTopic === topic
-                            ? "border-blue-500 bg-blue-100 shadow-md ring-2 ring-blue-200"
-                            : "border-blue-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 hover:shadow-sm"
-                        }
-                      `}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-medium text-sm text-blue-900 line-clamp-1">{topic}</span>
-                        {selectedTopic === topic && <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />}
-                      </div>
-                      <Badge variant="secondary" className="mt-1 text-xs bg-blue-200/60 text-blue-800 border-blue-300">
-                        {topicWordCounts[topic] || 0} từ
-                      </Badge>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {userTopics.length === 0 && (
-              <div className="space-y-3">
-                <Label className="text-sm font-semibold text-blue-900 flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-blue-600" />
-                  Gợi ý chủ đề phổ biến
-                </Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {SUGGESTED_TOPICS.map((topic) => (
-                    <button
-                      key={topic.name}
-                      onClick={() => {
-                        setSelectedTopic(topic.name)
-                        setNewTopic("")
-                      }}
-                      className={`
-                        relative p-3 rounded-lg border-2 transition-all text-left
+                        group relative p-4 rounded-xl border-2 transition-all text-left
                         ${
                           selectedTopic === topic.name
-                            ? "border-blue-500 bg-blue-100 shadow-md ring-2 ring-blue-200"
-                            : "border-blue-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 hover:shadow-sm"
+                            ? "border-blue-500 bg-gradient-to-br from-blue-50 to-blue-100 shadow-lg ring-2 ring-blue-300"
+                            : "border-gray-200 bg-white hover:border-blue-300 hover:shadow-md"
                         }
                       `}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-lg">{topic.icon}</span>
-                        <span className="font-medium text-sm text-blue-900">{topic.name}</span>
-                        {selectedTopic === topic.name && <Check className="w-4 h-4 text-blue-600 ml-auto" />}
+                      {selectedTopic === topic.name && (
+                        <div className="absolute -top-2 -right-2 p-1 bg-blue-500 rounded-full shadow-md">
+                          <Check className="w-3 h-3 text-white" />
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2 mb-2">
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center text-lg ${
+                            selectedTopic === topic.name
+                              ? "bg-blue-500 text-white"
+                              : "bg-gray-100 text-gray-600 group-hover:bg-blue-100"
+                          }`}
+                        >
+                          📚
+                        </div>
+                        <span
+                          className={`font-semibold text-sm line-clamp-1 ${
+                            selectedTopic === topic.name
+                              ? "text-blue-900"
+                              : "text-gray-900"
+                          }`}
+                        >
+                          {topic.name}
+                        </span>
+                      </div>
+                      <div
+                        className={`flex items-center gap-1 text-xs ${
+                          selectedTopic === topic.name
+                            ? "text-blue-700"
+                            : "text-gray-500"
+                        }`}
+                      >
+                        <BookOpen className="w-3 h-3" />
+                        <span>{topic.wordCount} từ</span>
                       </div>
                     </button>
                   ))}
@@ -505,53 +569,82 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
             )}
 
             <div className="space-y-3">
-              <Label htmlFor="newTopic" className="text-sm font-semibold text-blue-900 flex items-center gap-2">
-                <Plus className="w-4 h-4 text-blue-600" />
-                Hoặc tạo chủ đề mới
-              </Label>
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-green-100 rounded-md">
+                  <Plus className="w-4 h-4 text-green-600" />
+                </div>
+                <Label
+                  htmlFor="newTopic"
+                  className="text-base font-semibold text-gray-900"
+                >
+                  Hoặc tạo chủ đề mới
+                </Label>
+              </div>
               <div className="relative">
                 <Input
                   id="newTopic"
-                  placeholder="Nhập tên chủ đề (VD: Động vật, Thức ăn...)"
+                  placeholder="VD: Động vật, Thức ăn, Du lịch..."
                   value={newTopic}
                   onChange={(e) => {
-                    setNewTopic(e.target.value)
-                    setSelectedTopic("")
+                    setNewTopic(e.target.value);
+                    setSelectedTopic("");
+                    setSelectedTopicId(undefined);
                   }}
-                  className="pr-10 border-2 border-blue-300 focus:border-blue-500 bg-white text-blue-900 placeholder:text-blue-400"
+                  className="h-12 pl-4 pr-12 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-xl bg-white text-gray-900 placeholder:text-gray-400 transition-all"
                 />
-                {newTopic && <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-blue-600" />}
+                {newTopic && (
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 bg-green-100 rounded-full">
+                    <Check className="w-4 h-4 text-green-600" />
+                  </div>
+                )}
               </div>
               {newTopic && (
-                <p className="text-xs text-blue-700 flex items-center gap-1 bg-blue-50 p-2 rounded-md border border-blue-200">
-                  <Tag className="w-3 h-3 text-blue-600" />
-                  Chủ đề mới "{newTopic}" sẽ được tạo
-                </p>
+                <div className="flex items-start gap-2 bg-gradient-to-r from-green-50 to-blue-50 p-3 rounded-lg border border-green-200">
+                  <Sparkles className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
+                  <p className="text-sm text-gray-700">
+                    Chủ đề{" "}
+                    <span className="font-semibold text-green-700">
+                      "{newTopic}"
+                    </span>{" "}
+                    sẽ được tạo mới
+                  </p>
+                </div>
               )}
             </div>
           </div>
 
-          <div className="flex gap-3 pt-4 border-t border-blue-200">
+          <div className="flex gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200 rounded-b-lg">
             <Button
               variant="outline"
-              onClick={() => setShowTopicDialog(false)}
-              className="flex-1 border-blue-300 text-blue-700 hover:bg-blue-50 hover:text-blue-900"
+              onClick={() => {
+                setShowTopicDialog(false);
+                setNewTopic("");
+                setSelectedTopic("");
+                setSelectedTopicId(undefined);
+              }}
+              disabled={savingWord}
+              className="flex-1 h-11 border-2 border-gray-300 text-gray-700 hover:bg-gray-100 hover:border-gray-400 font-medium rounded-lg transition-all"
             >
               Hủy
             </Button>
             <Button
               onClick={handleSaveWithTopic}
-              disabled={!selectedTopic && !newTopic.trim()}
-              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white shadow-md"
+              disabled={(!selectedTopic && !newTopic.trim()) || savingWord}
+              className="flex-1 h-11 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg hover:shadow-xl rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saveSuccess ? (
+              {savingWord ? (
                 <>
-                  <Check className="w-4 h-4 mr-2" />
+                  <div className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Đang lưu...
+                </>
+              ) : saveSuccess ? (
+                <>
+                  <Check className="w-5 h-5 mr-2" />
                   Đã lưu!
                 </>
               ) : (
                 <>
-                  <BookmarkPlus className="w-4 h-4 mr-2" />
+                  <BookmarkPlus className="w-5 h-5 mr-2" />
                   Lưu từ
                 </>
               )}
@@ -560,5 +653,5 @@ export default function WordDetail({ word, userId }: WordDetailProps) {
         </DialogContent>
       </Dialog>
     </>
-  )
+  );
 }
